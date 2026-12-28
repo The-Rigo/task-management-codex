@@ -1,6 +1,49 @@
 # Claro · Tareas personales
 
-Cada usuario tiene su lista privada. El navegador usa Angular 19 y Material. FastAPI sirve /api/v1 y solo los repositorios consultan PostgreSQL 16.
+Organiza tus pendientes en una lista privada. Combina estado y prioridad para decidir qué hacer primero, añade fechas límite y marca las tareas terminadas sin salir de la lista.
+
+**[Abrir Claro](https://task-management-codex-319q.vercel.app/tasks)** · [Crear cuenta](https://task-management-codex-319q.vercel.app/register) · [Explorar la API en Swagger](https://task-management-codex-production.up.railway.app/docs)
+
+![Angular 19](https://img.shields.io/badge/Angular-19-B91C45?style=flat-square)
+![FastAPI](https://img.shields.io/badge/FastAPI-00796B?style=flat-square)
+![Python 3.12](https://img.shields.io/badge/Python-3.12-315F85?style=flat-square)
+![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-336791?style=flat-square)
+![Docker Compose](https://img.shields.io/badge/Docker-Compose-1769AA?style=flat-square)
+
+![Lista de tareas con filtros de estado y prioridad, fechas límite y una tarea completada](docs/screenshots/tareas.png)
+
+<details>
+<summary>Ver el formulario de edición</summary>
+
+![Formulario para editar el título, la descripción, la prioridad y la fecha límite](docs/screenshots/editar.png)
+
+</details>
+
+*Capturas de la aplicación local con datos ficticios.*
+
+## Cómo probar Claro
+
+1. Crea una cuenta e inicia sesión. La primera tarea solo necesita un título.
+2. Elige prioridad **Alta** y combina los filtros **Pendientes** y **Alta**.
+3. Marca la tarea como terminada. Desaparecerá de esa vista y podrás encontrarla en **Completadas**.
+
+Las tareas se conservan entre sesiones. El token de acceso se guarda en memoria durante una hora como máximo. Si recargas la página, tendrás que iniciar sesión de nuevo.
+
+## Arquitectura de producción
+
+```mermaid
+flowchart LR
+    A["Navegador"] -->|HTTPS| B["Vercel · Angular 19"]
+    B -->|"/api/v1/*"| C["Railway · FastAPI en Docker"]
+    C -->|SQL sobre TLS| D[("Neon · PostgreSQL 16")]
+    E["Flyway"] -->|Migraciones| D
+```
+
+- **[Frontend](frontend/src/app)**. Angular Material y Signals mantienen la lista y los filtros. Vercel reenvía las solicitudes de la API a Railway mediante [estas reglas](frontend/vercel.json).
+- **[Backend](backend/app)**. FastAPI valida el JWT y obtiene de él la identidad del usuario. Los repositorios limitan las consultas y los cambios al propietario de cada tarea.
+- **[Base de datos](backend/migrations)**. Flyway versiona el esquema y los índices. La API usa un rol separado con permisos limitados.
+
+[Docker local](#arranque-rápido-con-docker-desktop) · [Despliegue](#publicar-con-neon-railway-y-vercel) · [Pruebas](#verificación) · [Especificación](specs/001-manage-personal-tasks/spec.md)
 
 ## Arranque rápido con Docker Desktop
 
