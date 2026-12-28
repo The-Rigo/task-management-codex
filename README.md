@@ -71,6 +71,40 @@ npm start
 
 Abre [la aplicación](http://localhost:4200/register). El proxy de desarrollo reenvía /api al puerto 8000. Consulta [OpenAPI](http://127.0.0.1:8000/docs) para probar las rutas.
 
+## Publicar con Neon, Railway y Vercel
+
+Usa un proyecto Neon dedicado. Conserva `.env` para desarrollo y mantén las credenciales de producción fuera de Git. Publica los cambios del repositorio antes de conectar Railway y Vercel.
+
+### 1. Neon y Flyway
+
+Con Docker Desktop activo y el entorno Python de desarrollo instalado, ejecuta desde la raíz en PowerShell lo siguiente.
+
+```powershell
+.\backend\.venv\Scripts\python.exe backend/prepare_neon.py
+```
+
+En **Connect** de Neon elige la base y su propietario. Pega la URL completa en el campo oculto del script. Se utiliza la conexión directa y se verifica el certificado con `certifi`. El script genera los tres secretos en `.env.railway`, crea el rol si falta y ejecuta Flyway. Conserva ese archivo privado para reintentos y migraciones futuras. Git lo ignora. Nunca compartas su contenido ni la URL del propietario.
+
+### 2. Railway para FastAPI
+
+Conecta el repositorio de GitHub en la rama `main`. Configura **Root Directory** como `/backend` y **Config as Code** como `/backend/railway.toml`. Importa el contenido de `.env.railway` en **Variables → Raw Editor** del servicio. El Dockerfile usa el puerto asignado por Railway. Deja vacío el comando de inicio personalizado.
+
+| Variable | Valor |
+|---|---|
+| `DATABASE_URL` | URL de Neon con usuario `tasks_app` |
+| `JWT_SECRET` | Generado automáticamente |
+| `LOGIN_KEY_SECRET` | Generado automáticamente |
+| `JWT_ISSUER` | `personal-tasks` |
+| `JWT_AUDIENCE` | `personal-tasks-web` |
+
+Despliega, abre **Networking → Generate Domain** y comprueba `/docs`. El control de salud en `/openapi.json` verifica que FastAPI responde. El registro de una cuenta permite comprobar también la base.
+
+### 3. Vercel para Angular
+
+Importa el mismo repositorio, selecciona Angular y configura **Root Directory** como `frontend`. Añade `RAILWAY_API_ORIGIN` con el origen HTTPS de Railway, por ejemplo `https://mi-api.up.railway.app`, sin rutas ni credenciales. Para las vistas previas usa un backend de pruebas separado.
+
+`frontend/vercel.ts` configura la compilación en `dist/frontend`, reenvía `/api/` a Railway y permite abrir directamente las rutas de Angular. Si cambia el dominio, actualiza la variable y vuelve a desplegar. En Vercel abre `/register`, crea una cuenta, inicia sesión y guarda una tarea. Vuelve a entrar para comprobar que se conserva.
+
 ## Verificación
 
 - En backend ejecuta `.\.venv\Scripts\python.exe -m pytest`. La suite comprueba que personal_tasks_test pertenece al contenedor local. Requiere acceso administrativo exclusivamente para preparar las pruebas y ejecutar Flyway.
