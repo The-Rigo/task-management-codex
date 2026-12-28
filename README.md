@@ -1,0 +1,95 @@
+# Claro · Tareas personales
+
+Cada usuario tiene su lista privada. El navegador usa Angular 19 y Material. FastAPI sirve /api/v1 y solo los repositorios consultan PostgreSQL 16.
+
+## Arranque rápido con Docker Desktop
+
+Usa Docker Desktop con contenedores Linux y Docker Compose v2 o posterior. Ejecuta los comandos desde la raíz del proyecto en PowerShell. Docker instala las dependencias de Python y Node dentro de las imágenes.
+
+### Primera configuración
+
+Si ya tienes un `.env` funcional, pasa al arranque. Conserva las credenciales del volumen existente.
+
+```powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+Completa `.env` según [la plantilla](.env.example). Usa cuatro secretos hexadecimales distintos para `POSTGRES_PASSWORD`, `APP_PASSWORD`, `JWT_SECRET` y `LOGIN_KEY_SECRET`. Sustituye `REEMPLAZAR` por la contraseña de aplicación en `DATABASE_URL` y por la de administración en `TEST_DATABASE_URL`. Mantén `.env` privado.
+
+### Arrancar y comprobar los servicios
+
+```powershell
+docker compose up -d --build --wait
+docker compose ps -a
+```
+
+| Servicio | Acceso predeterminado | Estado esperado |
+|---|---|---|
+| Angular 19 con Nginx (`frontend`) | [Abrir Claro](http://127.0.0.1:4201/) | `healthy` |
+| FastAPI (`backend`) | [Probar la API en Swagger](http://127.0.0.1:8001/docs) | `healthy` |
+| PostgreSQL 16 (`db`) | `127.0.0.1:5432` | `healthy` |
+| Flyway (`migrate`) | Ejecución automática | `Exited (0)` |
+
+Flyway termina con código 0 cuando las migraciones se completan correctamente. Después arranca FastAPI y, cuando responde, se inicia Nginx. Para comprobar el flujo completo, [registra una cuenta](http://127.0.0.1:4201/register), inicia sesión, crea una tarea y verifica que sigue ahí al volver a entrar.
+
+Nginx reenvía `/api/` a `backend:8000`. FastAPI se conecta a `db:5432` con el rol `tasks_app` y `APP_PASSWORD`. El servidor iniciado fuera de Docker usa `DATABASE_URL`.
+
+### Puertos y diagnóstico
+
+Docker usa los puertos **4201 y 8001** para que puedas mantener Angular y FastAPI locales en 4200 y 8000. Ambos modos comparten la base de desarrollo por defecto.
+
+- Si aparece `ports are not available`, cambia `FRONTEND_PORT` o `BACKEND_PORT` en `.env` por un puerto libre y repite el arranque. Usa ese puerto en el enlace correspondiente.
+- Si falla la conexión al motor, comprueba que Docker Desktop esté iniciado y que `docker info` muestre la sección del servidor.
+- Si un servicio falla, revisa sus registros con `docker compose logs --tail 100 backend frontend migrate db`.
+
+### Detener o actualizar
+
+Ejecuta `docker compose down` para detener los servicios y conservar los datos. **Evita añadir `-v` si quieres conservar las tareas**, porque elimina el volumen `pgdata`. Después de cambiar el código, repite `docker compose up -d --build --wait` para reconstruir las imágenes.
+
+## Desarrollo local con Angular y FastAPI en PowerShell
+
+Instala Python 3.12 de 64 bits, Docker Compose v2 o posterior, Node 22 y npm. Completa la primera configuración de `.env` descrita arriba. Desde la raíz del proyecto, prepara PostgreSQL y arranca FastAPI.
+
+```powershell
+docker compose up -d --wait db
+docker compose build migrate
+docker compose run --rm migrate migrate
+docker compose run --rm migrate validate
+Set-Location backend
+if (!(Test-Path .venv/Scripts/python.exe)) { py -3.12 -m venv .venv }
+.\.venv\Scripts\python.exe -m pip install -e ".[test]"
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --no-access-log
+```
+
+Si el entorno se creó con uv sin pip, sustituye la instalación por `uv pip install --python .venv/Scripts/python.exe -e ".[test]"`. En otra terminal desde la raíz ejecuta lo siguiente.
+
+```powershell
+Set-Location frontend
+npm ci
+npm start
+```
+
+Abre [la aplicación](http://localhost:4200/register). El proxy de desarrollo reenvía /api al puerto 8000. Consulta [OpenAPI](http://127.0.0.1:8000/docs) para probar las rutas.
+
+## Verificación
+
+- En backend ejecuta `.\.venv\Scripts\python.exe -m pytest`. La suite comprueba que personal_tasks_test pertenece al contenedor local. Requiere acceso administrativo exclusivamente para preparar las pruebas y ejecutar Flyway.
+- En frontend ejecuta `npm run build`, `npx playwright install chromium` y `npm test -- --watch=false --browsers=ChromeHeadless`. Si falta Chrome configura CHROME_BIN con la ruta que imprime `node -p "require('playwright').chromium.executablePath()"`.
+- Para las pruebas de navegador usa una base aislada. Con el servidor local detenido ejecuta desde la raíz los comandos siguientes. Crea la base solo la primera vez. El cambio de DATABASE_URL se limita a esta terminal. Ciérrala después de las pruebas.
+
+```powershell
+docker compose exec -T db createdb -U tasks_admin personal_tasks_e2e
+docker compose run --rm -e FLYWAY_URL=jdbc:postgresql://db:5432/personal_tasks_e2e migrate migrate
+$env:DATABASE_URL = (Get-Content .env | Where-Object { $_ -match '^DATABASE_URL=' }).Substring(13).Replace('/personal_tasks','/personal_tasks_e2e')
+Set-Location backend
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --no-access-log
+```
+
+Con Angular activo, ejecuta `npm run e2e` desde frontend. Playwright crea cuentas de prueba. El ensayo de carga y los criterios de aceptación se describen en [quickstart.md](specs/001-manage-personal-tasks/quickstart.md).
+
+## Operación
+
+- Compose conserva pgdata. El script de inicio crea tasks_app y la base de pruebas únicamente sobre un volumen nuevo. El rol de aplicación carece de privilegios administrativos. Nunca uses la URL administrativa en la aplicación normal.
+- Añade migraciones versionadas sin modificar las ya aplicadas y reconstruye la imagen migrate cuando cambie el SQL. Si falla una migración, detén el despliegue y revisa el historial, los registros y la transacción. Prueba la restauración de una copia aislada antes de cambios destructivos. Corrige cambios publicados con una versión posterior.
+- En producción publica interfaz y API bajo el mismo origen con HTTPS. Limita el acceso al servidor y a PostgreSQL a la red privada. Evita registrar credenciales, encabezados o cuerpos. Revisa el soporte de Angular 19 y acuerda una actualización antes de publicar.
+- El JWT dura una hora y solo se guarda en memoria. Recargar exige entrar otra vez. Cerrar sesión borra el acceso local y avisa a las pestañas del mismo origen. Una copia previa del token sigue siendo válida hasta su vencimiento.
