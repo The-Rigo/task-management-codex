@@ -101,9 +101,9 @@ Despliega, abre **Networking → Generate Domain** y comprueba `/docs`. El contr
 
 ### 3. Vercel para Angular
 
-Importa el mismo repositorio, selecciona Angular y configura **Root Directory** como `frontend`. Añade `RAILWAY_API_ORIGIN` con el origen HTTPS de Railway, por ejemplo `https://mi-api.up.railway.app`, sin rutas ni credenciales. Para las vistas previas usa un backend de pruebas separado.
+Importa el mismo repositorio, selecciona Angular y configura **Root Directory** como `frontend`. El nombre sugerido por Vercel es válido. No se requieren variables de entorno para el frontend. Las credenciales de Neon y las claves de sesión quedan en Railway.
 
-`frontend/vercel.ts` configura la compilación en `dist/frontend`, reenvía `/api/` a Railway y permite abrir directamente las rutas de Angular. Si cambia el dominio, actualiza la variable y vuelve a desplegar. En Vercel abre `/register`, crea una cuenta, inicia sesión y guarda una tarea. Vuelve a entrar para comprobar que se conserva.
+El archivo `frontend/vercel.json` configura la compilación en `dist/frontend`, reenvía `/api/` al dominio público de Railway y permite abrir directamente las rutas de Angular. Las vistas previas también usan la API de producción. Si cambia el dominio, actualiza el primer campo `destination` conservando `/api/:path*` y vuelve a desplegar. En Vercel abre `/register`, crea una cuenta, inicia sesión y guarda una tarea. Vuelve a entrar para comprobar que se conserva.
 
 ## Verificación
 
